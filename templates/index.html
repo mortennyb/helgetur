@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+{# Weekend selector #}
+<nav class="weekend-selector">
+    {% for fri, sat, sun in weekends %}
+    <a href="?weekend={{ loop.index0 }}"
+       class="pill {% if loop.index0 == selected %}active{% endif %}">
+        {{ fri.strftime('%b %d') }} &ndash; {{ sun.strftime('%b %d') }}
+    </a>
+    {% endfor %}
+</nav>
+
+{% if error %}
+<div class="error-banner">
+    <p>Could not load weather data. {{ error }}</p>
+    <p>Weather is being fetched in the background &mdash; try refreshing in a minute.</p>
+</div>
+{% elif data %}
+
+{# Confidence badge #}
+<div class="confidence confidence-{{ data.confidence }}">
+    {% if data.confidence == 'high' %}
+        High confidence forecast &mdash; {{ data.weekend.label }}
+    {% elif data.confidence == 'medium' %}
+        Moderate confidence &mdash; forecast may change &mdash; {{ data.weekend.label }}
+    {% else %}
+        Low confidence &mdash; check back closer to the weekend &mdash; {{ data.weekend.label }}
+    {% endif %}
+</div>
+
+{# === Tier sections === #}
+{% for tier in data.tiers %}
+<section class="tier-section">
+    <h2 class="tier-heading">
+        <span class="tier-icon">
+            {% if tier.tier_id == '2hr' %}&#128664;{% elif tier.tier_id == '4hr' %}&#128663;{% else %}&#128666;{% endif %}
+        </span>
+        {{ tier.tier_label }}
+    </h2>
+    <div class="card-grid">
+        {% for rec in tier.destinations %}
+        <div class="dest-card {% if loop.index == 1 %}top-pick{% endif %}">
+            {% if loop.index == 1 %}
+            <div class="badge">Top pick</div>
+            {% endif %}
+            <div class="card-header tier-{{ tier.tier_id }}">
+                <div>
+                    <h3 class="dest-name">{{ rec.dest.name }}</h3>
+                    <span class="dest-region">{{ rec.dest.region }}</span>
+                </div>
+                <div class="score-display">
+                    <span class="score-number">{{ rec.score|int }}</span>
+                    <div class="score-bar">
+                        <div class="score-fill" style="width: {{ [rec.score, 100]|min }}%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="weather-row three-day">
+                {% for day_key, day_label in [('fri', 'Fri'), ('sat', 'Sat'), ('sun', 'Sun')] %}
+                {% set day = rec[day_key] %}
+                <div class="day-weather">
+                    <div class="day-label">{{ day_label }}</div>
+                    {% if day and day.symbol %}
+                    <div class="day-compact">
+                        <span class="day-icon">{% if day.timeline %}{{ day.timeline[((day.timeline|length)//2)].icon }}{% endif %}</span>
+                        <div>
+                            <span class="day-temp">{{ day.temp_high }}&deg;</span>
+                            <span class="day-temp-low">/ {{ day.temp_low }}&deg;</span>
+                        </div>
+                    </div>
+                    <div class="day-summary-text">{{ day.summary_text }}</div>
+                    <details class="day-expand">
+                        <summary>Details</summary>
+                        <div class="day-expand-content">
+                            <div class="timeline">
+                                {% for seg in day.timeline %}
+                                <span class="tl-seg cond-{{ seg.condition|replace(' ', '-') }}" title="{{ seg.condition }} ({{ '%02d'|format(seg.start) }}-{{ '%02d'|format(seg.end) }})">
+                                    {{ seg.icon }}
+                                    <span class="tl-hours">{{ '%02d'|format(seg.start) }}-{{ '%02d'|format(seg.end) }}</span>
+                                </span>
+                                {% endfor %}
+                            </div>
+                            <div class="detail">&#128167; {{ day.precip_mm }}mm &nbsp; &#128168; {{ day.wind_avg }}m/s</div>
+                            {% if day.sea_temp %}
+                            <div class="detail sea">&#127754; {{ day.sea_temp }}&deg;C sea</div>
+                            {% endif %}
+                        </div>
+                    </details>
+                    {% else %}
+                    <div class="no-data">No data</div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="card-footer">
+                <div class="drive-info">
+                    &#128663; {{ rec.dest.drive_minutes // 60 }}h {{ '%02d' % (rec.dest.drive_minutes % 60) }}min drive
+                    ({{ rec.dest.drive_km }} km)
+                    {% if rec.dest.ferry_minutes and rec.dest.ferry_minutes > 0 %}
+                    <span class="ferry-tag">&#9972;&#65039; +{{ rec.dest.ferry_minutes }}min ferry ({{ rec.dest.get('ferry_count', 1) }})</span>
+                    {% endif %}
+                </div>
+                <div class="activities">
+                    {% for act in rec.dest.activities %}
+                    <span class="activity-tag" title="{{ act }}">{{ activity_icons.get(act, '') }} {{ act }}</span>
+                    {% endfor %}
+                </div>
+                <div class="highlights">{{ rec.dest.highlights }}</div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endfor %}
+
+{# === Direction weather bar (bottom, horizontal, per-day) === #}
+<section class="direction-section">
+    <h2 class="tier-heading">Weather by direction</h2>
+    <div class="direction-bar">
+        {% for d in data.directions %}
+        <div class="dir-card {% if d.avg_score >= 65 %}dir-good{% elif d.avg_score >= 45 %}dir-ok{% else %}dir-poor{% endif %}">
+            <div class="dir-header">
+                <span class="dir-arrow">{{ d.icon }}</span>
+                <span class="dir-name">{{ d.direction }}</span>
+            </div>
+            <div class="dir-days">
+                {% for dk, label in [('fri', 'Fri'), ('sat', 'Sat'), ('sun', 'Sun')] %}
+                {% set day = d.days[dk] %}
+                <div class="dir-day">
+                    <span class="dir-day-label">{{ label }}</span>
+                    <span class="dir-day-icon">{{ day.wx_icon }}</span>
+                    <span class="dir-day-temp">{{ day.avg_temp }}&deg;</span>
+                    <span class="dir-rain-tag {% if 'wet' in day.rain_label %}rain-wet{% elif 'some' in day.rain_label %}rain-some{% else %}rain-dry{% endif %}">{{ day.rain_label }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+{% endif %}
+{% endblock %}

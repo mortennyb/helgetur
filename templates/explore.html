@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<h2 class="explore-heading">Explore custom dates</h2>
+<p class="explore-note">Pick your travel dates and find the best destinations. Forecasts available up to 9 days ahead.</p>
+
+{# Date picker form #}
+<form class="date-picker-form" method="get" action="/explore">
+    <div class="date-field">
+        <label for="start">From</label>
+        <input type="date" id="start" name="start" value="{{ start_date }}" min="{{ min_date }}" max="{{ max_date }}" required>
+    </div>
+    <div class="date-field">
+        <label for="end">To</label>
+        <input type="date" id="end" name="end" value="{{ end_date }}" min="{{ min_date }}" max="{{ max_date }}" required>
+    </div>
+    <button type="submit" class="pill active">Find trips</button>
+</form>
+
+{% if error %}
+<div class="error-banner">
+    <p>{{ error }}</p>
+</div>
+{% elif trips %}
+
+<div class="explore-results-header">
+    <h3>Best destinations for {{ trips.label }} ({{ trips.n_days }} day{{ 's' if trips.n_days > 1 else '' }})</h3>
+    <span class="explore-meta">Max travel: {{ trips.max_travel_min // 60 }}h {{ '%02d' % (trips.max_travel_min % 60) }}min &middot; {{ trips.trips|length }} destinations shown</span>
+</div>
+
+<div class="explore-grid">
+{% for trip in trips.trips %}
+<div class="dest-card {% if loop.index == 1 %}top-pick{% endif %}">
+    {% if loop.index == 1 %}
+    <div class="badge">Best match</div>
+    {% endif %}
+    <div class="card-header tier-{{ trip.dest.tier }}">
+        <div>
+            <h3 class="dest-name">{{ trip.dest.name }}</h3>
+            <span class="dest-region">{{ trip.dest.region }}
+                {% if trip.dest.sun_exposure and trip.dest.sun_exposure < 0.6 %}
+                &middot; <span class="valley-note">limited sun exposure</span>
+                {% endif %}
+            </span>
+        </div>
+        <div class="score-display">
+            <span class="score-number">{{ trip.score|int }}</span>
+            <div class="score-bar">
+                <div class="score-fill" style="width: {{ [trip.score, 100]|min }}%"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="weather-row explore-days">
+        {% for day in trip.days %}
+        <div class="day-weather">
+            <div class="day-label">{{ day.date_label }}</div>
+            {% if day.symbol %}
+            <div class="day-compact">
+                <span class="day-icon">{% if day.timeline %}{{ day.timeline[((day.timeline|length)//2)].icon }}{% endif %}</span>
+                <div>
+                    <span class="day-temp">{{ day.temp_high }}&deg;</span>
+                    <span class="day-temp-low">/ {{ day.temp_low }}&deg;</span>
+                </div>
+            </div>
+            <div class="day-summary-text">{{ day.summary_text }}</div>
+            <details class="day-expand">
+                <summary>Details</summary>
+                <div class="day-expand-content">
+                    <div class="timeline">
+                        {% for seg in day.timeline %}
+                        <span class="tl-seg cond-{{ seg.condition|replace(' ', '-') }}">
+                            {{ seg.icon }}
+                            <span class="tl-hours">{{ '%02d'|format(seg.start) }}-{{ '%02d'|format(seg.end) }}</span>
+                        </span>
+                        {% endfor %}
+                    </div>
+                    <div class="detail">&#128167; {{ day.precip_mm }}mm &nbsp; &#128168; {{ day.wind_avg }}m/s</div>
+                    {% if day.sea_temp %}
+                    <div class="detail sea">&#127754; {{ day.sea_temp }}&deg;C sea</div>
+                    {% endif %}
+                </div>
+            </details>
+            {% else %}
+            <div class="no-data">No data</div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="card-footer">
+        <div class="drive-info">
+            &#128663; {{ trip.dest.drive_minutes // 60 }}h {{ '%02d' % (trip.dest.drive_minutes % 60) }}min drive
+            ({{ trip.dest.drive_km }} km)
+            {% if trip.dest.ferry_minutes and trip.dest.ferry_minutes > 0 %}
+            <span class="ferry-tag">&#9972;&#65039; +{{ trip.dest.ferry_minutes }}min ferry ({{ trip.dest.get('ferry_count', 1) }})</span>
+            {% endif %}
+        </div>
+        <div class="activities">
+            {% for act in trip.dest.activities %}
+            <span class="activity-tag">{{ activity_icons.get(act, '') }} {{ act }}</span>
+            {% endfor %}
+        </div>
+        <div class="highlights">{{ trip.dest.highlights }}</div>
+    </div>
+</div>
+{% endfor %}
+</div>
+
+{% elif not start_date %}
+<p class="explore-note" style="margin-top: 40px;">Select dates above to see the best destinations for your trip.</p>
+{% endif %}
+
+{% endblock %}
